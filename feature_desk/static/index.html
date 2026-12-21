@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Feature Desk</title>
+    <link rel="stylesheet" href="style.css" />
+    <script defer src="app.js"></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <div class="brand">
+          <svg viewBox="0 0 34 34" aria-hidden="true">
+            <rect width="34" height="34" rx="10" fill="#126154" />
+            <path
+              d="M7 16 17 7l10 9v9H7Zm6 1 3 3 6-6"
+              fill="none"
+              stroke="white"
+              stroke-width="2.2"
+              stroke-linejoin="round"
+              stroke-linecap="round"
+            /></svg
+          >Feature Desk
+        </div>
+        <button id="account">My account</button>
+      </header>
+      <section id="settings" hidden></section>
+      <div class="intro">
+        <div>
+          <p class="eyebrow" id="scope">HOME ASSISTANT</p>
+          <h1>Requests</h1>
+        </div>
+        <button class="primary" id="create">＋ New request</button>
+      </div>
+      <p class="tag" hidden id="mode"></p>
+      <p id="status" role="status" hidden></p>
+      <nav id="tabs"></nav>
+      <p id="error" role="alert" hidden></p>
+      <div id="workspace">
+        <aside id="list"></aside>
+        <article id="detail"><p>Loading requests…</p></article>
+      </div>
+      <dialog id="modal">
+        <form id="form">
+          <h2 id="heading">New request</h2>
+          <label id="titlelabel"
+            >Title<input
+              name="title"
+              maxlength="90"
+              placeholder="Bathroom night light"
+          /></label>
+          <label id="descriptionlabel"
+            ><span id="label">What would you like?</span
+            ><textarea
+              rows="5"
+              name="note"
+              required
+              maxlength="1800"
+              placeholder="Describe the room, devices, timing and what should happen."
+            ></textarea>
+          </label>
+          <p id="help"></p>
+          <footer>
+            <button type="button" id="cancel">Cancel</button
+            ><button type="submit" class="primary" id="submit">
+              Submit request
+            </button>
+          </footer>
+        </form>
+      </dialog>
+    </main>
+  </body>
+</html>

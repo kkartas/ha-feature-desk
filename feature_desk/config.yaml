@@ -1,0 +1,47 @@
+name: HA Feature Desk
+version: "0.2.1"
+url: https://github.com/kkartas/ha-feature-desk
+slug: feature_desk
+description: Private household requests with owner-approved Codex automation proposals
+arch: [amd64]
+startup: application
+boot: manual
+init: true
+ingress: true
+ingress_port: 8099
+panel_icon: mdi:ticket-confirmation-outline
+panel_title: Feature Desk
+panel_admin: false
+homeassistant_api: true
+backup_exclude:
+  - "codex"
+  - "codex/*"
+options:
+  owner_id: ""
+  entities: []
+  phones: []
+  enable_deployment: false
+  auto_users: []
+  daily_limit: 4
+  editable: []
+  excluded_sensors: []
+  required_dashboards: []
+  household_rules: ""
+schema:
+  owner_id: str?
+  entities:
+    - str
+  phones:
+    - user_id: str
+      action: str
+  enable_deployment: bool
+  auto_users:
+    - str
+  daily_limit: int(0,40)?
+  editable:
+    - str
+  excluded_sensors:
+    - str
+  required_dashboards:
+    - str
+  household_rules: str?

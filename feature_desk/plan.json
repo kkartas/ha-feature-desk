@@ -1,0 +1,80 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "kind",
+    "sensor",
+    "light",
+    "brightness",
+    "minutes",
+    "start",
+    "end",
+    "summary",
+    "dashboard",
+    "view",
+    "changes"
+  ],
+  "properties": {
+    "kind": {
+      "type": "string",
+      "enum": [
+        "motion_light",
+        "door_reminder",
+        "window_reminder",
+        "clear_light",
+        "scheduled_light",
+        "edit",
+        "dashboard_tile",
+        "advisory",
+        "clarify",
+        "unsupported"
+      ]
+    },
+    "sensor": {
+      "type": "string"
+    },
+    "light": {
+      "type": "string"
+    },
+    "brightness": {
+      "type": "integer"
+    },
+    "minutes": {
+      "type": "integer"
+    },
+    "start": {
+      "type": "string"
+    },
+    "end": {
+      "type": "string"
+    },
+    "summary": {
+      "type": "string"
+    },
+    "dashboard": {
+      "type": "string"
+    },
+    "view": {
+      "type": "string"
+    },
+    "changes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "path",
+          "value"
+        ],
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}
