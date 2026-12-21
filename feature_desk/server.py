@@ -96,6 +96,52 @@ class Handler(BaseHTTPRequestHandler):
         self.serve(True)
 
 
+def preview_diagnostics(desk):
+    """Check readiness once on startup. Only aggregate values go to app logs."""
+    if desk.enabled or not desk.owner:
+        return
+    print(
+        "Feature Desk preview check: deployment=off signed_in="
+        + ("yes" if desk.agent.status == "Connected" else "no")
+    )
+    try:
+        summary = desk.scan().summary
+        counts = {
+            k: summary[k]
+            for k in (
+                "entities",
+                "areas",
+                "automations",
+                "scripts",
+                "scenes",
+                "helpers",
+                "views",
+                "guide_blocks",
+            )
+        }
+        for k in (
+            "dashboards",
+            "custom_cards",
+            "gaps",
+            "dynamic",
+            "disabled",
+            "eligible",
+        ):
+            counts[k] = len(summary[k])
+        print(
+            "Feature Desk local scan: "
+            + " ".join(f"{k}={int(v)}" for k, v in counts.items())
+        )
+    except Exception as exc:  # noqa: BLE001 - prevent private API data leaking from a background task
+        # Never log exception text, API payloads, entity names or credentials.
+        cause = exc.__cause__ or exc
+        print(
+            "Feature Desk local scan incomplete ("
+            + type(cause).__name__
+            + "). Retry Scan home in Owner settings."
+        )
+
+
 if __name__ == "__main__":
     os.umask(0o077)
     data = Path("/data")
@@ -114,4 +160,7 @@ if __name__ == "__main__":
     )
     threading.Thread(target=server.desk.run, daemon=True).start()
     print("Feature Desk ready through Home Assistant Ingress.")
+    threading.Thread(
+        target=preview_diagnostics, args=(server.desk,), daemon=True
+    ).start()
     server.serve_forever()

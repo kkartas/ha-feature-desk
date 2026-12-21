@@ -473,3 +473,109 @@ class Pilot(unittest.TestCase):
                 dict(EDIT, dashboard="", view="", changes=[{"path": 1, "value": "12"}]),
                 PLAN,
             )
+
+
+class DependencyTests(unittest.TestCase):
+    def setUp(self):
+        self.home = House()
+        self.objects = self.home.scan().objects
+
+    def snapshot(self, rules):
+        return Snapshot(self.home, self.objects, rules, {})
+
+    def test_shared_triggers_and_passive_observers_do_not_control_lights(self):
+        triggers = [
+            {"trigger": "homeassistant", "event": "start"},
+            {"trigger": "event", "event_type": "demo_button"},
+        ]
+        other = "automation.test_appliance_manual_hold"
+        observer = "automation.test_display"
+        scan = self.snapshot(
+            {
+                AUTO: {"triggers": triggers, "actions": [{"action": SCRIPT}]},
+                SCRIPT: RULE,
+                other: {"triggers": triggers},
+                observer: {"triggers": [{"trigger": "state", "entity_id": AUTO}]},
+            }
+        )
+        warnings = " ".join(scan.conflicts(PLAN_LIGHT))
+        self.assertIn(AUTO, warnings)
+        self.assertIn(SCRIPT, warnings)
+        self.assertNotIn(observer, warnings)
+        self.assertNotIn(other, warnings)
+        self.assertNotIn(other, scan.trace({LIGHT}))
+
+    def test_event_emitters_and_transitive_calls_retain_control(self):
+        sender = "automation.test_sender"
+        unrelated = "automation.test_listener"
+        wrapper = "script.test_caller"
+        scan = self.snapshot(
+            {
+                sender: {"actions": [{"event": "demo_event"}]},
+                unrelated: {
+                    "triggers": [{"trigger": "event", "event_type": "demo_event"}]
+                },
+                AUTO: {
+                    "triggers": [
+                        {
+                            "trigger": "event",
+                            "event_type": ["demo_event", "another_event"],
+                        }
+                    ],
+                    "actions": [
+                        {"action": "script.turn_on", "target": {"entity_id": wrapper}}
+                    ],
+                },
+                wrapper: {"sequence": [{"action": SCRIPT}]},
+                SCRIPT: RULE,
+            }
+        )
+        warnings = " ".join(scan.conflicts(PLAN_LIGHT))
+        for entity in [AUTO, SCRIPT, sender, wrapper]:
+            self.assertIn(entity, warnings)
+        self.assertNotIn(unrelated, warnings)
+        self.assertNotIn(unrelated, scan.links[AUTO])
+        self.assertIn(AUTO, scan.links[sender])
+
+
+class StartupTests(unittest.TestCase):
+    def test_preview_health_summary(self):
+        from server import preview_diagnostics
+
+        agent = FakeAgent()
+        home = House()
+        home.gaps = ["private-name"]
+        with tempfile.TemporaryDirectory() as work:
+            app = Desk(Path(work) / "test.db", OWNER, home, agent, False)
+            try:
+                with patch("builtins.print") as log:
+                    preview_diagnostics(app)
+                output = str(log.call_args_list)
+                self.assertIn("deployment=off signed_in=yes", output)
+                self.assertIn("gaps=1", output)
+                self.assertNotIn("private-name", output)
+                self.assertNotIn(LIGHT, output)
+                self.assertNotIn(OWNER, output)
+                self.assertEqual(agent.calls, [])
+                self.assertEqual(home.posts, [])
+                self.assertEqual(app.latest["gaps"], home.gaps)
+                self.assertEqual(app.view(USER).get("coverage"), None)
+            finally:
+                app.db.close()
+
+    def test_scan_failure_and_skip(self):
+        from server import preview_diagnostics
+
+        app = Mock(owner=OWNER, enabled=True)
+        app.scan.side_effect = Problem("private-text")
+        with patch("builtins.print") as log:
+            preview_diagnostics(app)
+            app.enabled = False
+            app.owner = ""
+            preview_diagnostics(app)
+            app.scan.assert_not_called()
+            log.assert_not_called()
+            app.owner = OWNER
+            preview_diagnostics(app)
+            self.assertIn("incomplete", str(log.call_args_list))
+            self.assertNotIn("private-text", str(log.call_args_list))

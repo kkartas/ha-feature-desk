@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.2
+
+- Distinguish shared triggers and passive observers from actual lighting controllers. Follow script calls, scene activations, automation triggers and explicit event producers.
+- Check scan coverage once at startup for configured preview installations. Only aggregate counts and sign-in status appear in the local app log. No Codex job is started.
+
 ## 0.2.1
 
 First repository release for Home Assistant OS on amd64.

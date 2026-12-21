@@ -262,7 +262,9 @@ class Snapshot:
         self.links = {}
         self.dynamic = set()
         self.writes = defaultdict(set)
-        self.events = defaultdict(set)
+        self.calls = defaultdict(set)
+        listeners = defaultdict(set)
+        emitters = defaultdict(set)
         for e, c in configs.items():
             self.links[e] = refs(c)
             if e.startswith("scene."):
@@ -270,9 +272,15 @@ class Snapshot:
             for _, r in walk(c):
                 if not isinstance(r, dict):
                     continue
-                for event in (r.get("event"), r.get("event_type")):
-                    if isinstance(event, str):
-                        self.events[event].add(e)
+                # A shared trigger is not a call. Connect only actual event
+                # producers to listeners. Core start/shutdown are trigger values.
+                trigger = r.get("trigger", r.get("platform"))
+                if trigger == "event":
+                    for event in many(r.get("event_type")):
+                        if isinstance(event, str):
+                            listeners[event].add(e)
+                if trigger is None and isinstance(r.get("event"), str):
+                    emitters[r["event"]].add(e)
                 if "use_blueprint" in r:
                     self.dynamic.add(e)
                 # HA device actions may use registry entry IDs instead of entity IDs.
@@ -304,11 +312,20 @@ class Snapshot:
                 if "{{" in service:
                     self.dynamic.add(e)
                 if not service.startswith(
-                    ("light.", "homeassistant.", "switch.", "scene.", "script.")
+                    (
+                        "light.",
+                        "homeassistant.",
+                        "switch.",
+                        "scene.",
+                        "script.",
+                        "automation.trigger",
+                    )
                 ):
                     continue
                 if service in configs:
                     self.links[e].add(service)
+                    if service.startswith("script."):
+                        self.calls[e].add(service)
                 target = r.get("target") or r.get("data") or r
                 if not isinstance(target, dict):
                     self.dynamic.add(e)
@@ -338,9 +355,19 @@ class Snapshot:
                     self.dynamic.add(e)
                 self.links[e].update(found)
                 self.writes[e].update(found)
-        for entries in self.events.values():
-            for e in entries:
-                self.links[e].update(entries - {e})
+                if service in (
+                    "script.turn_on",
+                    "scene.turn_on",
+                    "automation.trigger",
+                    "homeassistant.turn_on",
+                    "homeassistant.toggle",
+                ):
+                    self.calls[e].update(found & configs.keys())
+        for event, producers in emitters.items():
+            for e in producers:
+                targets = listeners[event] - {e}
+                self.links[e].update(targets)
+                self.calls[e].update(targets)
         self.ui = []
         self.guide = []
         self.cards = set()
@@ -689,21 +716,24 @@ class Snapshot:
             controllers.update(
                 e for e, v in self.links.items() if e in self.dynamic and v & group
             )
-            scenes = {
+            # Follow directed calls upstream. Passive state references, observers
+            # and sibling listeners can inform context without being controllers.
+            effective = controllers | {
                 e
-                for e in self.writes
-                if e.startswith("scene.") and self.writes[e] & group
+                for e, v in self.writes.items()
+                if e.startswith("scene.") and v & group
             }
-            controllers.update(
-                e
-                for e, v in self.links.items()
-                if v & scenes and not e.startswith("scene.")
-            )
-            callers = {
-                e
-                for e, v in self.links.items()
-                if v & controllers and e.startswith("automation.")
-            }
+            while True:
+                upstream = {
+                    e
+                    for e, destinations in self.calls.items()
+                    if destinations & effective
+                }
+                if upstream <= effective:
+                    break
+                effective.update(upstream)
+            callers = effective - controllers
+            callers = {e for e in callers if not e.startswith("scene.")}
             for member in self.dynamic:
                 if "light.turn_" in str(self.configs[member]) and not any(
                     ref.startswith("light.") for ref in self.writes[member]
@@ -713,18 +743,19 @@ class Snapshot:
                         + member
                         + " before proceeding."
                     )
-            if controllers:
+            if controllers or callers:
                 result.append(
                     "Existing control of "
                     + target
                     + " or a member bulb: "
-                    + ", ".join(sorted(controllers | callers)[:12])
+                    + ", ".join((sorted(controllers) + sorted(callers))[:12])
                     + ". Modify the existing logic instead."
                 )
             guards = [
                 k
-                for k in self.trace(group)
-                if re.search("protect_manual|manual_hold|override", k)
+                for k, refs_used in self.links.items()
+                if (refs_used & group or k in effective)
+                and re.search("protect_manual|manual_hold|override", k)
             ]
             if guards:
                 result.append(

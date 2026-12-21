@@ -1,4 +1,4 @@
-# HA Feature Desk 0.2.1
+# HA Feature Desk 0.2.2
 
 Feature Desk lets household members request Home Assistant changes. The owner can check current rules locally, send selected context to Codex for a proposal and a separate review, and record approval. **Keep `enable_deployment` false.** Preview approvals leave your automations, scripts and dashboards alone. Configured mobile notifications can still be sent.
 
@@ -59,6 +59,10 @@ phones:
 - Native dashboard tile additions appear as design previews for compatible views. Broader requests can receive a written implementation plan, limitations and tests. Dashboard changes and advisory plans always stay at the design stage.
 
 ## How to interpret a scan
+
+When an owner is configured and deployment is off, the app performs a local scan on startup. The app log shows the sign-in status and aggregate counts. No home data is sent to Codex by this check. If Home Assistant is still starting, retry **Scan home** in Owner settings.
+
+A controller has a detected write or a potential call path to one. Rules listening for the same event can appear in the surrounding context. Only an event producer can trigger another listener through that event. Event payload filters and conditions still need human review.
 
 Feature Desk checks loaded automations and scripts, scenes, helper definitions, entity and device relationships, labels, floors, areas, light groups, dashboard layouts, controls, resources and dashboard guidance. It follows references and ranks relevant material for each request. The owner can see missing and abridged sources. A missing required source or a detected conflict blocks approval. Changed settings or definitions require a new review.
 
