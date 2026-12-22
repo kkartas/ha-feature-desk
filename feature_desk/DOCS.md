@@ -1,4 +1,4 @@
-# HA Feature Desk 0.2.2
+# HA Feature Desk 0.2.3
 
 Feature Desk lets household members request Home Assistant changes. The owner can check current rules locally, send selected context to Codex for a proposal and a separate review, and record approval. **Keep `enable_deployment` false.** Preview approvals leave your automations, scripts and dashboards alone. Configured mobile notifications can still be sent.
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.3
+
+- Accept design summaries up to 12,000 characters and review explanations up to 8,000 characters. Keep the existing restrictions on actionable fields and edits.
+- Identify invalid fields in the owner's activity log without echoing private values. Paused jobs still require an owner retry.
+
 ## 0.2.2
 
 - Distinguish shared triggers and passive observers from actual lighting controllers. Follow script calls, scene activations, automation triggers and explicit event producers.

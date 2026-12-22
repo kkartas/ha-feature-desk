@@ -77,24 +77,46 @@ def schema(fields):
     }
 
 
-def validate(obj, fields):
-    types = {"integer": int, "string": str, "boolean": bool}
-    if not isinstance(obj, dict) or set(obj) != set(fields):
-        raise Problem("Invalid Codex response.")
+# Narrative fields may need to explain many interdependent rules. Keep the
+# original bounds for machine-readable fields and never truncate proposals.
+TEXT_LIMITS = {"summary": 12000, "reason": 8000}
+MAX_CHANGES = 8
+
+
+def validate(obj, fields, path=None):
+    """Report only trusted schema paths, expected types and counts to the owner."""
+    if path is None:
+        path = "review" if fields is REVIEW else "plan"
+    if not isinstance(obj, dict):
+        raise Problem(f"Invalid Codex response. Expected an object at {path}.")
+    for key in fields:
+        if key not in obj:
+            raise Problem(f"Missing Codex field {path}.{key}.")
+    if set(obj) - set(fields):
+        raise Problem(f"Codex returned unexpected fields in {path}.")
+
+    types = {"integer": int, "string": str, "boolean": bool, "array": list}
     for key, spec in fields.items():
-        v = obj[key]
-        if spec == "array":
-            valid = (
-                isinstance(v, list)
-                and len(v) <= 8
-                and all(validate(change, CHANGE) for change in v)
-            )
-        elif isinstance(spec, list):
-            valid = v in spec
-        else:
-            valid = type(v) is types[spec] and (spec != "string" or len(v) <= 1200)
-        if not valid:
-            raise Problem("Invalid field in Codex response.")
+        field = f"{path}.{key}"
+        value = obj[key]
+        if isinstance(spec, list):
+            if value not in spec:
+                raise Problem(f"Unsupported option for Codex field {field}.")
+        elif type(value) is not types[spec]:
+            raise Problem(f"Invalid Codex field {field}. Expected {spec}.")
+        elif spec == "array":
+            if len(value) > MAX_CHANGES:
+                raise Problem(
+                    f"Codex field {field} contains {len(value)} edits. Limit is {MAX_CHANGES}."
+                )
+            for index, change in enumerate(value):
+                validate(change, CHANGE, f"{field}[{index}]")
+        elif spec == "string":
+            limit = TEXT_LIMITS.get(key, 1200)
+            if len(value) > limit:
+                raise Problem(
+                    f"Codex field {field} contains {len(value)} characters. Limit is {limit}."
+                )
     return obj
 
 
@@ -185,8 +207,12 @@ class Codex:
         task = (
             "Check the exact proposed change or advisory against the request, guide, existing rules, conflicts, "
             "time window, allowed entities, safety and side effects. Reject any discrepancy."
+            f" Keep reason concise, preferably under 2000 characters, maximum {TEXT_LIMITS['reason']}."
             if review
-            else "Propose the exact plan. Use empty strings and 0 for unused fields."
+            else "Propose the exact plan. Use empty strings and 0 for unused fields. "
+            "For a design-only review, use advisory and put the explanation in summary. "
+            f"Aim for under 4000 characters in summary, maximum {TEXT_LIMITS['summary']}. "
+            f"Use at most {MAX_CHANGES} changes. Limit each other text field to 1200 characters."
         )
         prompt = RULES + task + "\n" + json.dumps(context, ensure_ascii=False)
         with self.lock:
