@@ -112,6 +112,9 @@ class Home:
         self.auto = set(options.get("auto_users", []))
         if any(not re.fullmatch("[a-f0-9]{32}", x) for x in self.auto):
             raise Problem("Invalid auto-processing user ID.")
+        self.revision_limit = options.get("revision_limit", 1)
+        if type(self.revision_limit) is not int or not 0 <= self.revision_limit <= 2:
+            raise Problem("Revision limit must be between 0 and 2.")
         self.limit = options.get("daily_limit", 4)
         if type(self.limit) is not int or not 0 <= self.limit <= 40:
             raise Problem("Daily limit must be between 0 and 40.")

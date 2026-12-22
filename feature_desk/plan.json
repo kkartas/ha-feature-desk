@@ -10,6 +10,7 @@
     "start",
     "end",
     "summary",
+    "requester_summary",
     "dashboard",
     "view",
     "changes"
@@ -49,6 +50,9 @@
       "type": "string"
     },
     "summary": {
+      "type": "string"
+    },
+    "requester_summary": {
       "type": "string"
     },
     "dashboard": {

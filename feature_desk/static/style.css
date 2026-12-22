@@ -466,3 +466,65 @@ pre {
     flex-wrap: wrap;
   }
 }
+.review-panel > .row {
+  flex-wrap: wrap;
+}
+.review-panel details {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.review-panel summary {
+  cursor: pointer;
+  font-size: 14px;
+}
+.finding {
+  border-inline-start: 3px solid var(--active);
+  padding: 9px 13px;
+  margin: 12px 0;
+  background: var(--soft);
+  border-radius: 0 9px 9px 0;
+}
+.finding p,
+.permission p {
+  margin: 4px 0;
+  font-size: 14px;
+}
+.finding.warning {
+  background: var(--gold);
+  color: var(--warm);
+  border-color: #b88823;
+}
+.finding.blocking {
+  background: #fff0eb;
+  color: #913820;
+  border-color: #c94c2b;
+}
+.permission {
+  margin: 12px 0;
+}
+.permission code {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.private-draft {
+  border-top: 1px solid var(--line);
+  margin-top: 12px;
+  padding-top: 12px;
+  color: var(--muted);
+}
+.preview button {
+  margin-top: 10px;
+}
+.design-note {
+  font-weight: 600;
+  color: var(--active);
+  font-size: 14px;
+}
+@media (prefers-color-scheme: dark) {
+  .finding.blocking {
+    background: #452421;
+    color: #ffcfc4;
+    border-color: #ef9278;
+  }
+}

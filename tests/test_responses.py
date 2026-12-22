@@ -24,6 +24,7 @@ def advisory(**extra):
         "start": "",
         "end": "",
         "summary": "Review the existing light controller. " * 90,
+        "requester_summary": "The owner is reviewing your idea.",
         "dashboard": "",
         "view": "",
         "changes": [],
@@ -39,7 +40,12 @@ class ResponseTests(unittest.TestCase):
     def test_long_narratives_and_bounds(self):
         for fields, key, obj, limit in [
             (PLAN, "summary", advisory(), 12000),
-            (REVIEW, "reason", {"accepted": False}, 8000),
+            (
+                REVIEW,
+                "reason",
+                {"accepted": False, "revision_requested": False, "findings": []},
+                8000,
+            ),
         ]:
             for n in (1200, 1201, limit):
                 value = "β" * n
@@ -64,7 +70,12 @@ class ResponseTests(unittest.TestCase):
             (advisory(changes={}), PLAN, "changes.*array"),
             (advisory(**{"private-value": 1}), PLAN, "unexpected"),
             (
-                {"accepted": "private-value", "reason": "test"},
+                {
+                    "accepted": "private-value",
+                    "reason": "test",
+                    "revision_requested": False,
+                    "findings": [],
+                },
                 REVIEW,
                 "accepted.*boolean",
             ),
@@ -108,7 +119,12 @@ class ResponseTests(unittest.TestCase):
                     return desk.rows()[0]
 
                 plan = advisory()
-                review = {"accepted": True, "reason": "Verified design only. " * 100}
+                review = {
+                    "accepted": True,
+                    "reason": "Verified design only. " * 100,
+                    "revision_requested": False,
+                    "findings": [],
+                }
                 with patch(
                     "agent.subprocess.run",
                     side_effect=[

@@ -466,11 +466,20 @@ class Pilot(unittest.TestCase):
 
     def test_nested_schema(self):
         self.assertEqual(
-            validate(dict(EDIT, dashboard="", view=""), PLAN)["kind"], "edit"
+            validate(dict(EDIT, requester_summary="", dashboard="", view=""), PLAN)[
+                "kind"
+            ],
+            "edit",
         )
         with self.assertRaises(Problem):
             validate(
-                dict(EDIT, dashboard="", view="", changes=[{"path": 1, "value": "12"}]),
+                dict(
+                    EDIT,
+                    requester_summary="",
+                    dashboard="",
+                    view="",
+                    changes=[{"path": 1, "value": "12"}],
+                ),
                 PLAN,
             )
 

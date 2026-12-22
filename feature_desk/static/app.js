@@ -6,7 +6,7 @@ let inventory,
   tab = "Open",
   busy = false,
   pending;
-const closed = ["Closed", "Disabled", "Done"];
+const closed = ["Closed", "Disabled", "Done", "Rolled back"];
 function el(tag, text = "", cls = "") {
   const x = document.createElement(tag);
   x.textContent = text;
@@ -22,7 +22,12 @@ const pill = (t) =>
   el(
     "span",
     t.state,
-    "tag " + (["Done", "Installed", "Approval"].includes(t.state) ? "ok" : ""),
+    "tag " +
+      (["Done", "Installed", "Approval", "Design approved", "Design"].includes(
+        t.state,
+      )
+        ? "ok"
+        : ""),
   );
 const meta = (t) => el("small", "#" + String(t.id).padStart(3, "0"));
 function row(...nodes) {
@@ -88,6 +93,7 @@ function promptFor(op, t) {
     ask: "Ask for details",
     reply: "Reply to question",
     close: "Close request",
+    share: "Share summary",
   };
   $("heading").textContent = labels[op];
   $("titlelabel").hidden = op !== "new";
@@ -97,6 +103,7 @@ function promptFor(op, t) {
     ask: "Question",
     reply: "Your answer",
     close: "Reason for closing",
+    share: "Message visible to the requester",
   }[op];
   form.elements.note.maxLength =
     op === "new" ? 1800 : op === "reply" ? 1000 : 500;
@@ -109,6 +116,12 @@ function promptFor(op, t) {
     op === "new"
       ? "The owner can allow automatic processing. Codex may receive your text and relevant home rules. Leave out private details and credentials."
       : "";
+  if (op === "share") {
+    form.elements.note.value =
+      t.shared_summary || t.plan?.requester_summary || "";
+    $("help").textContent =
+      "Check every detail before sharing. Only this message will be added to the requester’s ticket. Keep device IDs and household rules private.";
+  }
   $("modal").showModal();
 }
 $("form").onsubmit = (e) => {
@@ -285,6 +298,13 @@ function account() {
     ),
     el(
       "p",
+      "Automatic revisions per request · " +
+        data.revision_limit +
+        "\nEach revision counts toward the daily limit. Only correctable reviewer objections qualify.",
+      "hint",
+    ),
+    el(
+      "p",
       "Editable rules · " +
         (data.editable.join(", ") || "None selected") +
         "\nExcluded sensors · " +
@@ -316,6 +336,106 @@ function account() {
       ),
     );
   }
+}
+function reviewPanel(detail, t) {
+  const review = el("section", "", "context review-panel");
+  const permissions = t.analysis?.permissions ?? t.permissions ?? [];
+  if (t.review) {
+    review.append(
+      row(el("b", "Independent review"), el("small", "Owner only")),
+    );
+    if (!t.findings.some((f) => f.message === t.review.reason))
+      review.append(el("p", t.review.reason));
+  }
+  for (const severity of ["blocking", "warning", "recommendation"]) {
+    const group = t.findings.filter((f) => f.severity === severity);
+    if (!group.length) continue;
+    const block = el("div", "", "finding " + severity);
+    block.append(
+      el(
+        "b",
+        {
+          blocking: "Blocking",
+          warning: "Warning",
+          recommendation: "Recommendation",
+        }[severity],
+      ),
+    );
+    for (const f of group) block.append(el("p", f.message));
+    review.append(block);
+  }
+  if (permissions.length) {
+    const box = el("details");
+    box.open = true;
+    box.append(
+      el("summary", "Permission checks · " + permissions.length),
+      el("small", "Suggestions only. Permissions are unchanged."),
+    );
+    for (const item of permissions) {
+      const check = el("div", "", "permission");
+      check.append(el("code", item.entity), el("p", item.message));
+      box.append(check);
+    }
+    review.append(box);
+  }
+  if (t.diagnostics) {
+    const d = t.diagnostics;
+    const info = el("details");
+    info.open = Boolean(d.error || d.stop);
+    info.append(el("summary", "Owner diagnostics · attempt " + d.attempt));
+    const metrics = el("div", "", "metrics");
+    for (const [name, value] of [
+      ["Stage", d.stage],
+      ["Outcome", d.outcome],
+      [
+        "Proposal",
+        d.proposal_seconds != null ? d.proposal_seconds + "s" : null,
+      ],
+      ["Review", d.review_seconds != null ? d.review_seconds + "s" : null],
+      ["Missing sources", d.missing_sources],
+      ["Revisions used", d.attempt - 1 + " / " + d.revision_limit],
+      ["Home scan", d.scan_version],
+    ]) {
+      if (value == null) continue;
+      const m = el("div");
+      m.append(el("small", name), el("b", String(value)));
+      metrics.append(m);
+    }
+    info.append(metrics);
+    if (d.error || d.stop) info.append(el("p", d.error || d.stop, "issues"));
+    review.append(info);
+  }
+  if (review.childElementCount) detail.append(review);
+}
+function requesterPanel(detail, t) {
+  const box = el("section", "", "preview");
+  box.append(
+    el("b", data.owner ? "Requester view" : "Your update"),
+    el("p", t.progress),
+  );
+  if (t.shared_summary)
+    box.append(el("small", "Shared by owner"), el("p", t.shared_summary));
+  if (
+    data.owner &&
+    t.uid !== data.uid &&
+    ["Design", "Design approved", "Approval", "Approved"].includes(t.state)
+  ) {
+    if (t.plan?.requester_summary && !t.shared_summary) {
+      const draft = el("div", "", "private-draft");
+      draft.append(
+        el("b", "Private draft · not shared"),
+        el("p", t.plan.requester_summary),
+      );
+      box.append(draft);
+    }
+    box.append(
+      btn(
+        t.shared_summary ? "Edit shared summary" : "Review and share summary",
+        () => promptFor("share", t),
+      ),
+    );
+  }
+  detail.append(box);
 }
 function render() {
   account();
@@ -388,6 +508,17 @@ function render() {
           : "Requester · " + t.uid.slice(0, 8),
       ),
     );
+  requesterPanel(detail, t);
+  if (data.owner && ["Design", "Design approved"].includes(t.state))
+    detail.append(
+      el(
+        "p",
+        t.state === "Design"
+          ? "Design only · Approval records your decision. It cannot install a change."
+          : "Design approved · No installation authorized.",
+        "design-note",
+      ),
+    );
   if (t.analysis) {
     detail.append(el("h3", "Local check · no Codex usage"));
     if (t.analysis.changed)
@@ -405,7 +536,9 @@ function render() {
   if (t.conflicts?.length) {
     const warnings = el("div", "", "issues");
     warnings.append(el("b", "Approval blocked"));
-    for (const c of t.conflicts) warnings.append(el("p", c));
+    warnings.append(
+      el("p", "See the blocking findings in the independent review."),
+    );
     detail.append(warnings);
   }
   if (t.state === "Recheck")
@@ -442,8 +575,7 @@ function render() {
     detail.append(
       fold("Automation configuration", t.config, t.state === "Approval"),
     );
-  if (t.review)
-    detail.append(el("h3", "Independent review"), el("p", t.review.reason));
+  if (data.owner) reviewPanel(detail, t);
   if (t.scan && !t.analysis) detail.append(coverage(t.scan));
   if (t.versions?.length)
     detail.append(
@@ -476,6 +608,13 @@ function render() {
   }
   if (data.owner) {
     add("Check existing rules", "analyze");
+    if (t.state === "Design")
+      add(
+        "Approve design only",
+        "approve_design",
+        true,
+        "Record design approval only? Nothing will be installed or shared.",
+      );
     if (t.state === "Approval")
       add(
         "Approve proposal",
@@ -502,6 +641,7 @@ function render() {
         "Approved",
         "Recheck",
         "Design",
+        "Design approved",
       ].includes(t.state)
     ) {
       if (
@@ -512,7 +652,9 @@ function render() {
           t.plan ? "Revise with Codex" : "Send to Codex",
           "run",
           !t.plan,
-          "Send this request, selected devices and relevant home rules and UI excerpts for up to two Codex runs? Existing credits may be used.",
+          "Share this request, selected devices and relevant home rules and UI excerpts with Codex? Up to " +
+            (1 + data.revision_limit) +
+            " attempts, each using up to two CLI runs. Existing credits may be used.",
         );
       else
         actions.append(

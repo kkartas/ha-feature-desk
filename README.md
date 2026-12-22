@@ -20,7 +20,9 @@ The local app and the repository app have separate data directories. A first ins
 
 - A local scan identifies related automations, scripts, scenes, helpers, groups and dashboard controls. Local checks do not start a Codex job.
 - Authorized jobs send selected context to Codex for a structured proposal and a separate review. The app uses ChatGPT sign-in and supplies no API key. Check your usage and credits before enabling automatic processing.
-- The owner sees potential conflicts, proposed changes and revision history. The app checks for configuration changes before recording approval.
+- The owner sees private technical findings, permission suggestions, revision history and diagnostics. A design can be approved separately from installation. The app checks for configuration changes before recording approval.
+- Requesters see a plain-language status and any summary the owner explicitly shares. Technical reports stay private.
+- A correctable rejection can trigger one automatic revision by default. Each attempt counts against the daily limit. Set `revision_limit` to 0 to disable corrections or 2 for up to two corrections.
 - Optional Companion App messages link the owner to authenticated review and keep the requester informed.
 
 Home Assistant grants the app privileged Core API access. Review the source and release changes before installation. Read the [security and data handling notes](feature_desk/DOCS.md#privacy-and-account-usage).

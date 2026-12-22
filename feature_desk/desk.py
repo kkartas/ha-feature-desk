@@ -9,6 +9,15 @@ import time
 from changes import build_edit, describe_for_model, edit_body, tile, undo, verify_edit
 from home import Problem, compile_plan
 from knowledge import digest
+from review import (
+    accepted,
+    design_only,
+    findings,
+    permissions,
+    requester_status,
+    reviewer_context,
+    same_scope,
+)
 
 EDITABLE = {
     "Submitted",
@@ -21,6 +30,7 @@ EDITABLE = {
     "Approved",
     "Recheck",
     "Design",
+    "Design approved",
 }
 CLOSED = {"Done", "Closed", "Disabled", "Rolled back"}
 PROPOSAL = (
@@ -33,8 +43,11 @@ PROPOSAL = (
     "conflicts",
     "fingerprint",
     "owner_delivery",
+    "permissions",
+    "diagnostics",
+    "shared_summary",
 )
-RUNNING = {"Queued", "Designing", "Reviewing"}
+RUNNING = {"Queued", "Designing", "Reviewing", "Revising"}
 
 
 def clean(value, maxlen):
@@ -132,7 +145,9 @@ class Desk:
         with self.lock:
             out = []
             for t in self.rows():
+                t["progress"] = requester_status(t)
                 if admin:
+                    t["findings"] = findings(t)
                     t["versions"] = [
                         json.loads(r[0])
                         for r in self.db.execute(
@@ -155,11 +170,14 @@ class Desk:
                             "revision",
                             "history",
                             "delivery",
+                            "progress",
+                            "shared_summary",
                         )
                         if k in t
                     }
                     for h in item["history"]:
                         if h["who"] in ("Codex", "Reviewer") or h["state"] in (
+                            "Revising",
                             "Paused",
                             "Inspect",
                             "Conflict",
@@ -185,6 +203,7 @@ class Desk:
                     entities=sorted(self.home.entities),
                     auto=sorted(self.home.auto),
                     limit=self.home.limit,
+                    revision_limit=self.home.revision_limit,
                     used=self.usage(),
                     editable=sorted(self.home.editable),
                     excluded=sorted(self.home.excluded),
@@ -252,6 +271,7 @@ class Desk:
             )
             analysis = {
                 "scan": scan.report(context),
+                "permissions": permissions(scan, plan),
                 "conflicts": scan.conflicts(plan) if plan else [],
                 "changed": bool(
                     ticket.get("fingerprint")
@@ -311,6 +331,17 @@ class Desk:
                 return
             if not admin:
                 raise Problem("This action requires the owner.")
+            if op == "share" and state in (
+                "Design",
+                "Design approved",
+                "Approval",
+                "Approved",
+            ):
+                if not accepted(t) or body.get("key") != t["key"]:
+                    raise Problem("Review the current version before sharing.")
+                t["shared_summary"] = clean(body.get("note"), 500)
+                self.save(t, state, "Shared an update with the requester.", "Owner")
+                return
             if state in EDITABLE:
                 if op in ("ask", "close"):
                     self.save(
@@ -328,12 +359,16 @@ class Desk:
                     return
                 if op == "run":
                     return self.enqueue(t)
-            if op in ("approve", "deploy") and state in ("Approval", "Approved"):
+            if (op in ("approve", "deploy") and state in ("Approval", "Approved")) or (
+                op == "approve_design" and state == "Design"
+            ):
+                is_design = design_only(t.get("plan", {}))
+                executable = bool(t.get("config") or t.get("edit"))
                 if (
                     not t.get("fingerprint")
-                    or not t.get("review", {}).get("accepted")
-                    or t.get("conflicts")
-                    or not (t.get("config") or t.get("edit"))
+                    or not accepted(t)
+                    or is_design != (op == "approve_design")
+                    or is_design == executable
                 ):
                     raise Problem("A fresh review is required.")
                 if body.get("key") != t["key"]:
@@ -386,7 +421,7 @@ class Desk:
                 self.save(t, "Disabled", "Verified the automation is off.")
                 self.notice(t, "Your automation was disabled.")
                 return
-            if op in ("approve", "deploy"):
+            if op in ("approve", "deploy", "approve_design"):
                 scan = self.scan()
                 if self.signature(scan, t) != t["fingerprint"] or scan.conflicts(
                     t["plan"]
@@ -395,6 +430,17 @@ class Desk:
                         t,
                         "Recheck",
                         "Home settings or rules changed. Run a fresh review.",
+                    )
+                    return
+                if op == "approve_design":
+                    self.save(
+                        t,
+                        "Design approved",
+                        "Owner accepted this design only. No installation authorized.",
+                        "Owner",
+                    )
+                    self.notice(
+                        t, "The owner approved the design. Nothing was installed."
                     )
                     return
                 if edit:
@@ -513,10 +559,77 @@ class Desk:
             try:
                 self.design(t)
             except Exception as exc:  # noqa: BLE001 - leave a recoverable ticket
+                diag = t.get("diagnostics")
+                if diag is not None:
+                    diag["error"] = safe(exc)
                 self.save(t, "Paused", safe(exc))
                 self.notice(t, "Processing paused. Check the request.", owner=True)
 
     def design(self, t):
+        previous = None
+        for attempt in range(self.home.revision_limit + 1):
+            t["diagnostics"] = {
+                "attempt": attempt + 1,
+                "stage": "Home scan",
+                "revision_limit": self.home.revision_limit,
+            }
+            if not self.attempt(t, previous):
+                return
+            diag = t["diagnostics"]
+            check = t["review"]
+            can_retry = (
+                not accepted(t)
+                and not t["conflicts"]
+                and check.get("revision_requested") is True
+            )
+            if can_retry and attempt < self.home.revision_limit:
+                with self.lock:
+                    if (
+                        self.usage() < self.home.limit
+                        and self.agent.status == "Connected"
+                    ):
+                        previous = {"plan": t["plan"], "review": check}
+                        diag["outcome"] = "Revision requested"
+                        # Keep a non-actionable state while the worker still owns this ticket.
+                        self.save(t, "Revising", check["reason"], "Reviewer")
+                        self.archive(t)
+                        self.db.execute(
+                            "INSERT INTO jobs VALUES (?,?)",
+                            (int(time.time()), t["uid"]),
+                        )
+                        self.save(t, "Designing", "Preparing a revised proposal.")
+                        continue
+                    diag["stop"] = "Daily limit reached or Codex disconnected."
+            elif can_retry:
+                diag["stop"] = "Automatic revision limit reached."
+            elif t["conflicts"]:
+                diag["stop"] = (
+                    "Local safety check blocked approval. No automatic retry."
+                )
+            elif not accepted(t):
+                diag["stop"] = "The reviewer did not request an automatic correction."
+            state = (
+                "Conflict"
+                if t["conflicts"]
+                else "Review failed"
+                if not accepted(t)
+                else "Design"
+                if design_only(t["plan"])
+                else "Approval"
+            )
+            diag["outcome"] = state
+            self.save(t, state, check["reason"], "Reviewer")
+            self.notice(
+                t,
+                "Proposal ready for approval."
+                if state == "Approval"
+                else "Review complete. Check the findings.",
+                owner=True,
+            )
+            return
+
+    def attempt(self, t, previous):
+        diag = t["diagnostics"]
         scan = self.scan()
         phone = self.home.phones.get(t["uid"])
         if not scan.inventory and not scan.options:
@@ -535,17 +648,51 @@ class Desk:
             "excluded_sensors": sorted(self.home.excluded),
         }
         t["scan"] = scan.report(context["home"])
-        plan = self.agent.generate(context)
+        diag.update(
+            stage="Codex proposal",
+            scan_version=scan.summary["version"],
+            missing_sources=len(scan.gaps),
+        )
+        started = time.monotonic()
+        plan = self.agent.generate(
+            dict(context, revision_feedback=previous) if previous else context
+        )
+        diag.update(
+            stage="Local validation",
+            proposal_seconds=round(time.monotonic() - started, 1),
+            kind=plan["kind"],
+        )
+        if previous:
+            same_scope(previous["plan"], plan)
         t["plan"] = plan
+        t["permissions"] = permissions(scan, plan)
         kind = plan["kind"]
         if kind in ("clarify", "unsupported"):
             # Never relay untrusted model text from a privileged scan to another user.
             state = (
                 "Clarify" if kind == "clarify" and t["uid"] == self.owner else "Manual"
             )
+            diag["outcome"] = state
             self.save(t, state, plan["summary"], "Codex")
             self.notice(t, "Review the suggested question or guidance.", owner=True)
             return
+        if kind == "advisory" and any(
+            plan.get(k)
+            for k in (
+                "light",
+                "sensor",
+                "changes",
+                "dashboard",
+                "view",
+                "brightness",
+                "minutes",
+                "start",
+                "end",
+            )
+        ):
+            raise Problem(
+                "Advisory contains action fields. Request a design with no targets."
+            )
         extra = {plan.get("light", ""), plan.get("sensor", "")} - {""}
         t["conflicts"] = scan.conflicts(plan)
         if kind == "edit":
@@ -558,31 +705,21 @@ class Desk:
         context["home"] = scan.focus(t, extra)
         t["scan"] = scan.report(context["home"])
         t["fingerprint"] = self.signature(scan, t)
+        diag.update(
+            stage="Independent review",
+            local_blocks=len(t["conflicts"]),
+            permission_checks=len(t["permissions"]),
+        )
         self.save(t, "Reviewing", plan["summary"], "Codex")
+        started = time.monotonic()
         check = self.agent.generate(
-            dict(
-                context, proposal=describe_for_model(t, phone), conflicts=t["conflicts"]
-            ),
-            review=True,
+            reviewer_context(context, t, describe_for_model(t, phone)), review=True
         )
         t["review"] = check
-        state = (
-            "Conflict"
-            if t["conflicts"]
-            else "Review failed"
-            if not check["accepted"]
-            else "Design"
-            if kind in ("advisory", "dashboard_tile")
-            else "Approval"
+        diag.update(
+            stage="Complete", review_seconds=round(time.monotonic() - started, 1)
         )
-        self.save(t, state, check["reason"], "Reviewer")
-        self.notice(
-            t,
-            "Proposal ready for approval."
-            if state == "Approval"
-            else "Review complete. Check the findings.",
-            owner=True,
-        )
+        return True
 
     def run(self):
         while True:

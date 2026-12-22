@@ -1,4 +1,4 @@
-# HA Feature Desk 0.2.3
+# HA Feature Desk 0.2.4
 
 Feature Desk lets household members request Home Assistant changes. The owner can check current rules locally, send selected context to Codex for a proposal and a separate review, and record approval. **Keep `enable_deployment` false.** Preview approvals leave your automations, scripts and dashboards alone. Configured mobile notifications can still be sent.
 
@@ -23,7 +23,8 @@ Use **Settings → Apps → HA Feature Desk → Configuration**. Preserve your e
 | `required_dashboards` | Required URL paths. Include dashboards containing important operating rules. If a dashboard is renamed, verify the new path here. |
 | `household_rules` | Up to 2,500 characters of additional guidance for both Codex steps. Keep secrets out. Plain text guidance requires human review. |
 | `auto_users` | Full user IDs permitted to queue proposals automatically on submission or clarification. Empty by default, including for the owner. Everyone else needs owner initiation. |
-| `daily_limit` | Global rolling 24-hour limit on queued jobs, including manual retries. Default 4, range 0–40. Zero stops new jobs. Each job can use two CLI runs. |
+| `daily_limit` | Rolling 24-hour limit across all accounts. Each initial attempt, manual retry and automatic revision counts once. Default 4, range 0–40. Zero stops new jobs. Each attempt can use two CLI runs. |
+| `revision_limit` | Maximum automatic corrections per submission or manual retry. Default 1. Set 0 to disable or 2 for up to two corrections. Changes require an app restart. |
 | `phones` | One verified Companion App action per user ID. Include the owner for review alerts and each requester for status updates. Empty keeps notifications in the desk. |
 | `enable_deployment` | Keep false for this release's preview workflow. The server blocks installation, rollback and disabling automations in preview. |
 
@@ -40,6 +41,7 @@ editable: []
 required_dashboards: []
 auto_users: []
 daily_limit: 4
+revision_limit: 1
 phones: []
 enable_deployment: false
 ```
@@ -51,6 +53,15 @@ phones:
   - user_id: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
     action: notify.mobile_app_example
 ```
+
+## Reviewing a request
+
+- The technical assessment and independent review are **owner only**. A design may refer to a device outside the allowlist when explaining a prerequisite. **Permission checks** show known references from the proposal and flag exclusions and unavailable devices. Verify any proposed change separately. The app never adds devices or grants edit rights.
+- **Blocking** findings prevent approval. **Warnings** flag risks or implementation prerequisites. **Recommendations** are optional improvements. A local conflict or missing required source blocks approval even if the reviewer accepts the proposal.
+- **Approve design only** records the owner’s decision after a fresh scan. Design approval cannot install a change, even if deployment is later enabled. A future implementation needs a separate reviewed proposal.
+- A requester sees a plain-language status. For a successful review, use **Review and share summary** to edit the private draft. Verify that the message contains no sensitive information. **Share summary** publishes only the text you approve to that requester’s ticket. Approval alone never publishes the draft. A new review archives the old summary.
+- Corrections happen only when the reviewer requests one for an eligible rejection. Each revision uses a fresh scan and independent review with the same operation and targets. Every attempt counts toward the daily limit. With default settings one submission can use up to four CLI runs. Setting the revision limit to 2 can use up to six. Conflicts, invalid replies, usage errors and authentication failures stop automatic processing.
+- **Owner diagnostics** show the stage, attempt number, elapsed model times, coverage and stopping reason when available. **Previous revisions** preserves earlier assessments. For a ticket reviewed before this release, use **Check existing rules** to inspect permission suggestions locally. **Revise with Codex** starts a fresh review under the current policy and may use credits. Updates never resubmit tickets.
 
 ## What can be proposed
 

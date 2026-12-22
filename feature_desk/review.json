@@ -3,7 +3,9 @@
   "additionalProperties": false,
   "required": [
     "accepted",
-    "reason"
+    "reason",
+    "findings",
+    "revision_requested"
   ],
   "properties": {
     "accepted": {
@@ -11,6 +13,33 @@
     },
     "reason": {
       "type": "string"
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "severity",
+          "message"
+        ],
+        "properties": {
+          "severity": {
+            "type": "string",
+            "enum": [
+              "blocking",
+              "warning",
+              "recommendation"
+            ]
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "revision_requested": {
+      "type": "boolean"
     }
   }
 }

@@ -1,5 +1,5 @@
 name: HA Feature Desk
-version: "0.2.3"
+version: "0.2.4"
 url: https://github.com/kkartas/ha-feature-desk
 slug: feature_desk
 description: Private household requests with owner-approved Codex automation proposals
@@ -23,6 +23,7 @@ options:
   enable_deployment: false
   auto_users: []
   daily_limit: 4
+  revision_limit: 1
   editable: []
   excluded_sensors: []
   required_dashboards: []
@@ -38,6 +39,7 @@ schema:
   auto_users:
     - str
   daily_limit: int(0,40)?
+  revision_limit: int(0,2)?
   editable:
     - str
   excluded_sensors:

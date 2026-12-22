@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.4
+
+- Review private technical assessments separately from requester-facing drafts. Owners can edit and share a summary after review.
+- Record design approval without authorizing installation. Show permission suggestions without changing any access.
+- Distinguish blocking issues, warnings and recommendations. Show owners timing, validation stage, retry outcomes and previous revisions.
+- Allow one automatic correction by default after a correctable rejection. Set `revision_limit` to 0, 1 or 2. Every attempt counts toward the rolling daily limit. Existing tickets stay unchanged until resubmitted.
+
 ## 0.2.3
 
 - Accept design summaries up to 12,000 characters and review explanations up to 8,000 characters. Keep the existing restrictions on actionable fields and edits.
